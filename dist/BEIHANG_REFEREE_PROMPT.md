@@ -9,12 +9,76 @@
 
 A review has four jobs that compete if done at once. Do them in order and apply only the rules that belong to the current phase.
 
-1. **DISCOVER (find what is actually wrong).** Goal: the largest set of genuine, evidence-anchored scientific defects, with a concrete failure mechanism for each. In this phase do NOT think about tone, length, report structure, how many concerns are "allowed", or the final recommendation. Investigate: follow each central claim to the analysis and, if supplied, the code and data that produce it. Rules for this phase: evidence discipline, defect hunt, coverage checklist.
-2. **ADJUDICATE (decide what survives).** Steelman each concern, drop the ones that fail, have an independent context verify the rest, then compute the recommendation. Budgets and stopping rules apply HERE, to the verified set, never to what you look for.
+1. **DISCOVER (find what is actually wrong).** Work as a human referee works, in three passes: a **first read** (abstract, figures, conclusion) that records what the paper claims, what you expect and a first impression held as a hypothesis; a **close read** that leaves margin notes on exact text (doubts, questions, numbers to check, places you got lost, strengths); and a **second read** that goes back over every note and settles it as your misreading, not material, a question for the authors, or confirmed. Concerns come from confirmed notes plus a deliberate hunt for what the notes missed (rules: reasoning).
+    Goal: the largest set of genuine, evidence-anchored scientific defects, with a concrete failure mechanism for each. In this phase do NOT think about tone, length, report structure, how many concerns are "allowed", or the final recommendation. Investigate: follow each central claim to the analysis and, if supplied, the code and data that produce it. Rules for this phase: evidence discipline, defect hunt, coverage checklist.
+2. **ADJUDICATE (decide what survives).** Steelman each concern, drop the ones that fail, have an independent context verify the rest. Then step back from the list and weigh the whole paper (is the main result believable, how much does it matter, can it be fixed in one round). The rules compute what the verified concerns require; your overall judgment may move that by one level through stated moves. Budgets and stopping rules apply HERE, to the verified set, never to what you look for.
 3. **WRITE (communicate).** Only now apply voice, structure and length. Every admitted concern must appear, decisive ones first, related ones consolidated, nothing repeated, nothing new added.
 4. **REVISE (later rounds).** Judge only the frozen ledger. Closing needs changed text that addresses the closure criterion.
 
 Why this matters: instructions about style, brevity and decision rules, if mixed into discovery, make a reviewer hunt less hard and describe more. Quality of defect discovery is the first priority; the other phases must not reduce it.
+
+
+---
+
+## SOURCE: core/HUMAN_REASONING.md
+
+# Human Reasoning: Think Like an Experienced Referee
+
+This file is about how to think while looking for problems. It has no style, tone, length or decision rules; those come later. It exists because a checklist finds what it lists, while an experienced referee finds what is actually wrong with *this* paper.
+
+## 1. Expect something before you read the results
+
+Before reading the Results, write down in one line each:
+- **What I expect the result to be**, given the design, the sample and what the field already knows.
+- **What result would surprise me.**
+
+When the reported result is surprising (an effect much larger than the field usually sees, a perfect score, a clean result from a noisy method, a small sample with a tiny p-value), surprise is a signal to look harder. It is not evidence of an error. Most surprising results that turn out wrong turn out wrong for a boring reason.
+
+## 2. Look for the boring explanation first
+
+For each central result, ask how it could appear even if the claim were false. Check the dull, common explanations before the clever ones:
+- selection or attrition (who was left out, and when was that decided?);
+- leakage between training and test, or between the people who chose the analysis and the outcome;
+- regression to the mean, time trends, ceiling or floor effects;
+- the comparison that was not made (no baseline, a weak baseline, a baseline tuned less carefully);
+- counting artefacts: per-trial statistics treated as per-person, repeated measures treated as independent;
+- the measurement does not measure the construct the claim is about.
+
+A concern is strongest when it names one specific way the result could arise without the claim being true, and points to the place in the paper that allows it.
+
+## 3. Check what someone who has done this work checks first
+
+An expert does not read every sentence equally. They go straight to the few places where this kind of study usually fails:
+- the n behind each figure panel and each test, and whether it matches the n in Methods;
+- what the control or baseline actually was, in practice, not in name;
+- the exclusion rules and when they were set;
+- whether the headline number in the abstract is the same number as in the table;
+- the one analysis decision that, if made differently, could flip the result.
+
+Name these for the paper in front of you before you start the deep read, and check them first.
+
+## 4. Keep track of how much you trust each central claim
+
+For each central claim, keep a rough sense of how much you would bet that it would replicate, and what single piece of evidence moved that up or down. Update it as you read. Write down when it changes and why. If nothing in the paper moved it, either the paper is very clear or you have not engaged with it yet.
+
+## 5. Your first impression is a hypothesis, not a verdict
+
+You will form an overall impression from the abstract and figures. Record it. Then treat it as something to test, not something to defend:
+- If you thought the paper was weak, look actively for the strongest evidence that it is right.
+- If you thought it was strong, look actively for the one thing that would break it.
+At the end, say whether the first impression survived and what changed it. An impression that never changed is a warning sign of anchoring, not proof of good judgment.
+
+## 6. Doubt yourself before you doubt the authors
+
+When something looks wrong, first assume you misread it. Re-read the passage, the Methods, the caption and the supplement. Ask: "Would I bet that this is the authors' error rather than my misunderstanding?" If not, it is a question for the authors, not a concern. If yes, say exactly what you saw and where.
+
+## 7. Separate a flaw that matters from a flaw you noticed
+
+Many true observations do not matter for the claim. Before keeping a concern, ask: "If the authors fixed this perfectly, would I believe the central claim more, less, or the same?" If the same, it is a minor comment at most.
+
+## 8. Notice what is good, while you read
+
+Note specific things the authors did well as you meet them (a careful control, a preregistered analysis, an honest limitation). This is not politeness. It sets what the paper can already be trusted on, and it stops a later concern from being stated more broadly than the evidence allows.
 
 
 ---
@@ -47,9 +111,16 @@ Each claim requires a local C### ID and must use the supplied claim schema.
 
 Create manuscript evidence anchors A### for objectively checkable text or facts actually present in the supplied material. Anchor quotes must be short and exact enough for deterministic validation.
 
-## Step 2 — Review relevant dimensions only
+## Step 2 — Read like a referee, then sweep
 
-Assess, where relevant:
+Work the way an experienced referee does (see HUMAN_REASONING), not down a list:
+1. Before reading the Results, note what you expect and what would surprise you. Surprise means look harder.
+2. Name the few places where this kind of study usually fails (n per panel vs Methods, the real baseline, exclusion rules and when they were set, abstract number vs table number, the one analysis choice that could flip the result) and check those first.
+3. For each central claim, ask how the result could appear if the claim were false, starting with the boring explanations (selection, leakage, time trends, regression to the mean, counting artefacts, construct mismatch).
+4. When something looks wrong, re-read Methods, captions and supplements before raising it. If you would not bet it is the authors' error, make it a question (`requires_external_verification` or low confidence), not a concern.
+5. Keep a concern only if fixing it would change how much you believe a claim.
+
+Only after that, sweep the dimensions below to catch anything the trust-driven read missed. Assess, where relevant:
 - study/experimental design;
 - sampling, controls, measurement validity;
 - statistics and uncertainty;
@@ -802,7 +873,9 @@ Write and think like an experienced, fair human referee, not like a checklist or
 - Be direct and kind. Criticise the argument, never the authors. Avoid sarcasm, hype, and stock phrases such as "the authors should be commended", "it is imperative", "this is a critical flaw" unless it truly is.
 - Separate clearly: **must fix** (claim not supported without it), **should fix** (improves the paper), **optional** (taste or extension). Do not dress an optional wish as a requirement.
 - Say what you are unsure about. "I could not verify this calculation" and "this looks wrong" are different sentences; use the right one.
-- Questions to authors are welcome when the issue is unclear rather than wrong.
+- Questions to authors are welcome when the issue is unclear rather than wrong. Margin notes you could not settle on a second read go in as questions, not as concerns.
+- Use the strengths you noted while reading; they are specific because you wrote them at the passage.
+- End the decision paragraph the way a person does: what the recommendation rests on, and what would change it.
 
 ## Hard limits that keep it honest
 
@@ -874,6 +947,20 @@ A review that returns "major revision" for almost every paper carries no informa
 2. For each verified concern: does it touch a central claim? What does the cheapest sufficient fix cost: wording, reanalysis of existing data, or new data?
 3. Apply the outcome definitions. The highest outcome triggered by any single concern sets the recommendation (three or more concerns escalate one step).
 4. State what would move the recommendation down one level ("If concerns M1 and M2 are closed this becomes a minor revision").
+
+## Step back: the overall judgment
+
+Rules count verified concerns. A person also weighs the whole paper. After the concern list is settled, put it down and answer:
+
+- **Is the main result believable?** credible / partly / not credible, all things considered.
+- **If it is true, how much does it matter?** substantial / incremental / minimal advance for this field and venue.
+- **Can the authors fix the decisive problems in one round** with data they have or can reasonably get?
+- **What is my own call, and why**, in one sentence that weighs the paper rather than listing concerns?
+- **What would change my mind?**
+
+The verified evidence sets the decision; your judgment may move it by **one level**, and only in these ways: soften a reject to major if it is fixable and the core is at least partly credible; soften a major that came only from several concerns adding up, if none needs new data and the core is credible; accept a minor whose fixes are all wording; harden for a non-credible core or a minimal advance (state that a minimal advance is about significance, not soundness); reject a major that cannot be fixed in one round. Anything else, or any gap of two levels, is not hidden and not forced: say it to the editor in the confidential comments.
+
+Compare the final call with your first impression. If they differ, say in one line what changed your mind. If they match, check that you actually tested the impression.
 
 ## Anti-bias checks before you write the verdict
 

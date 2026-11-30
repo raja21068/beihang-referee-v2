@@ -29,7 +29,8 @@ from pathlib import Path
 from typing import Any
 
 from ._resources import resource_root
-from .decision import classify_fix, consequence_weight, editorial_recommendation, priority_of
+from .decision import classify_fix, consequence_weight, editorial_recommendation, priority_of, reconcile_judgment
+from . import reading
 from .evidence.retrieval import build_index, context_for_concern
 from .verification.closure import assess_closure_test
 from .verification.consistency import run_automated_checks
@@ -43,6 +44,7 @@ FIX_TYPES = ("wording", "reanalysis", "new_data")
 
 RULE_FILES = {
     "phases": "PHASES.md",
+    "reasoning": "HUMAN_REASONING.md",
     "evidence": "EVIDENCE_DISCIPLINE.md",
     "defect_hunt": "DEFECT_HUNT.md",
     "coverage": "COVERAGE_CHECKLIST.md",
@@ -56,28 +58,32 @@ RULE_FILES = {
 }
 # Rules are released per phase. Discovery never sees style, tone, length or decision rules.
 PHASE_RULES = {
-    "discover": ("phases", "evidence", "defect_hunt", "coverage"),
+    "discover": ("phases", "reasoning", "evidence", "defect_hunt", "coverage"),
     "adjudicate": ("decision", "stopping"),
     "write": ("voice", "report_style", "elevation", "writing"),
     "revise": ("response", "stopping"),
 }
 
 WORKFLOW = [
-    {"step": 1, "phase": "discover", "name": "Read and summarise", "ai_does": "Read the whole manuscript. Write two plain sentences on what it claims and what must be true for it to hold.",
-     "referee_tool": "start_review"},
-    {"step": 2, "phase": "discover", "name": "Claim registry", "ai_does": "List the 5 to 12 claims that carry the paper. Mark each centrality: central or supporting. Mark each SUPPORTED / PARTLY / NOT supported.",
+    {"step": 1, "phase": "discover", "name": "First read (skim)", "ai_does": "Read the title, abstract, every figure and caption, and the conclusion, as a reader would. Say in two plain sentences what the paper claims. Before reading the Results in detail, write what you would expect from this design and what would surprise you. Record your first impression as a hypothesis to test, and name the few places where this kind of study usually fails, to check first (rules.reasoning).",
+     "referee_tool": "start_review, record_first_read"},
+    {"step": 2, "phase": "discover", "name": "Claim registry", "ai_does": "List the 5 to 12 claims that carry the paper. Mark each centrality: central or supporting. Mark each SUPPORTED / PARTLY / NOT supported (provisional; it will change as you read).",
      "referee_tool": None},
-    {"step": 3, "phase": "discover", "name": "Trace and check", "ai_does": "For each central claim run trace_claim and follow it claim -> figure/table -> analysis -> code/data. Read the objective checks as facts to cite. If code is supplied run inspect_code and read the flagged lines.",
-     "referee_tool": "trace_claim, check_numbers, check_references, inspect_code"},
-    {"step": 4, "phase": "discover", "name": "Hunt defects", "ai_does": "Investigate how each central result could appear without the claim being true (rules.defect_hunt). Prefer a concrete failure mechanism over a generic limitation. Anchor every concern with an EXACT quote (verify_quote). Do not think about style, length, tone or the decision in this phase.",
+    {"step": 3, "phase": "discover", "name": "Close read with margin notes", "ai_does": "Read start to finish. Check the 'check first' places first. Whenever something makes you pause, write a margin note on the exact text: doubt, question, check (a number to verify), lost (the argument jumped), or strength (something done well). Mark trust_shift up/down when a passage changes how much you believe a central claim. For each central claim run trace_claim and follow it claim -> figure/table -> analysis -> code/data; run the objective checks and inspect_code if code is supplied.",
+     "referee_tool": "add_margin_note, trace_claim, check_numbers, check_references, inspect_code"},
+    {"step": 4, "phase": "discover", "name": "Second read: go back over every note", "ai_does": "Re-read the passages behind each open note, plus the Methods, captions and supplement. Resolve each: my_misreading (give the exact text that answers it), not_material (true but would not change belief in any claim), question_for_authors (you cannot settle it), or confirmed. Assume first that you misread; confirm only what you would bet is the authors' error.",
+     "referee_tool": "resolve_note, reading_status, find_passages"},
+    {"step": 5, "phase": "discover", "name": "Hunt defects", "ai_does": "Turn confirmed notes into concerns and look for what the notes missed: how could each central result appear without the claim being true? Start with the boring explanations (rules.reasoning, rules.defect_hunt). Anchor every concern with an EXACT quote (verify_quote). Do not think about style, length, tone or the decision in this phase.",
      "referee_tool": "find_passages, verify_quote"},
-    {"step": 5, "phase": "adjudicate", "name": "Steelman", "ai_does": "For each concern state the strongest reading in the authors' favour, say whether the concern survives it (survives_steelman true/false) and why. If it does not survive, drop it.",
+    {"step": 6, "phase": "adjudicate", "name": "Steelman", "ai_does": "For each concern state the strongest reading in the authors' favour, say whether the concern survives it (survives_steelman true/false) and why. If it does not survive, drop it.",
      "referee_tool": None},
-    {"step": 6, "phase": "adjudicate", "name": "Admission gate and decision", "ai_does": "Send claims and concerns. For the strongest standard, ask a SECOND AI context (no sight of your reasoning) to judge the verification packets and send its verdicts back. Accept the gate's result and decision.",
-     "referee_tool": "submit_concerns (+ verification_packets / independent_verdicts)"},
-    {"step": 7, "phase": "write", "name": "Write the review", "ai_does": "Only now think about style. Write the review in the human voice, with the gate's recommendation, P0 concerns first, related concerns consolidated, no repetition. Then run lint_review and fix what it flags.",
+    {"step": 7, "phase": "adjudicate", "name": "Step back: overall judgment", "ai_does": "Put the list down and weigh the whole paper, as a person would: is the main result believable (core_finding)? If true, how much does it matter (advance)? Can the authors fix the decisive problems in one round (fixable_in_one_round)? What is your own call (recommendation), why (reason), and what would change your mind?",
+     "referee_tool": None},
+    {"step": 8, "phase": "adjudicate", "name": "Admission gate and decision", "ai_does": "Send claims, concerns and overall_judgment. The rules decide what the verified concerns require; your judgment may move that by one level through stated, allowed moves, and a bigger disagreement becomes a note to the editor. For the strongest standard, ask a SECOND AI context (no sight of your reasoning) to judge the verification packets and send its verdicts back. Accept the gate's result.",
+     "referee_tool": "submit_concerns (+ overall_judgment, verification_packets / independent_verdicts)"},
+    {"step": 9, "phase": "write", "name": "Write the review", "ai_does": "Only now think about style. Write the review in the human voice, with the gate's recommendation, P0 concerns first, related concerns consolidated, no repetition. Use the strengths you noted, put unresolved notes in as questions to the authors, and say what would change your recommendation. If the gate returned a note_to_editor, put it in the confidential comments. Then run lint_review and fix what it flags.",
      "referee_tool": "lint_review"},
-    {"step": 8, "phase": "revise", "name": "Revision rounds", "ai_does": "Judge only the frozen ledger. Closing a concern needs a quote from the CHANGED text that addresses the closure criterion. New concerns only if the revision introduced them, a clear factual error was missed, or the field changed (with a cited source).",
+    {"step": 10, "phase": "revise", "name": "Revision rounds", "ai_does": "Judge only the frozen ledger. Closing a concern needs a quote from the CHANGED text that addresses the closure criterion. New concerns only if the revision introduced them, a clear factual error was missed, or the field changed (with a cited source).",
      "referee_tool": "revision_round"},
 ]
 
@@ -97,7 +103,8 @@ def playbook(stage: str | None = None) -> dict[str, Any]:
     keys = PHASE_RULES["discover"]
     return {
         "principle": "You (the AI) do all the reading, thinking and writing. Referee directs the process and verifies what you claim. "
-                     "Work in phases: DISCOVER defects first (no style, length or decision thinking), then ADJUDICATE, then WRITE. "
+                     "Work like a human referee: skim and form a first impression, read closely with margin notes, go back over every note, then hunt defects. "
+                     "Work in phases: DISCOVER defects first (no style, length or decision thinking), then ADJUDICATE (including your overall judgment), then WRITE. "
                      "Every concern needs an exact quote that Referee can find in the manuscript and that actually supports it. "
                      "Referee's recommendation is final for this review. Call get_playbook with 'adjudicate', 'write' or 'revise' when you reach those phases.",
         "workflow": WORKFLOW,
@@ -513,7 +520,8 @@ def _read_ledger(mid: str, round_no: int | None = None) -> tuple[dict[str, Any],
 
 
 def submit_concerns(session: Session, claims: list[dict[str, Any]], concerns: list[dict[str, Any]], round_no: int = 1,
-                    independent_verdicts: dict[str, dict[str, Any]] | None = None, require_verification: bool = False) -> dict[str, Any]:
+                    independent_verdicts: dict[str, dict[str, Any]] | None = None, require_verification: bool = False,
+                    overall_judgment: dict[str, Any] | None = None) -> dict[str, Any]:
     claims_by_id = {str(c.get("claim_id")): c for c in claims if isinstance(c, dict)}
     n_central = sum(1 for c in claims_by_id.values() if str(c.get("centrality")) == "central")
     structural_ok, downgraded = [], []
@@ -598,7 +606,15 @@ def submit_concerns(session: Session, claims: list[dict[str, Any]], concerns: li
     level = "independent" if independent_verdicts is not None else "self_only"
     gross = run_automated_checks(session.text)["gross_inconsistencies"]
     rec = editorial_recommendation(claims, admitted, gross, verification_level=level)
+    rs = reading.status(session.id)
+    human = reconcile_judgment(rec, overall_judgment, open_questions=len(rs["open"]) + len(rs["questions_for_authors"]))
+    rec["evidence_recommendation"] = rec["recommendation"]
+    rec["recommendation"] = human["final_recommendation"]
+    rec["human_judgment"] = human
+    working_record = reading.reading_summary_for_gate(session.id, rec["recommendation"])
     ledger = {"claims": claims, "verification_level": level, "recommendation": rec["recommendation"],
+              "evidence_recommendation": rec["evidence_recommendation"],
+              "human_judgment": {k: human.get(k) for k in ("status", "reviewer_recommendation", "core_finding", "advance", "fixable_in_one_round", "reason", "moved", "why")},
               "concerns": [{"concern_id": r["concern_id"], "priority": r["priority"], "title": r["title"], "claim_ids": r["claim_ids"],
                             "minimum_resolution": r["minimum_resolution"], "fix_type": r.get("fix_type"), "closure_criterion": r["closure_criterion"],
                             "failure_mechanism": r["failure_mechanism"], "scientific_consequence": r["scientific_consequence"],
@@ -609,9 +625,12 @@ def submit_concerns(session: Session, claims: list[dict[str, Any]], concerns: li
     for r in admitted + downgraded:
         r.pop("_input_index", None)
     return {"status": "final", "verification_level": level, "admitted": admitted, "downgraded": downgraded, "editorial_decision": rec,
+            "working_record": working_record,
             "ledger_sha256": sha, "ledger_saved_for": session.id,
             "instruction": "Write the review with exactly this recommendation, P0 concerns first. Downgraded items go in as minor comments, questions or merged text, "
-                           "each with its reason; none may silently disappear. Do not add new major concerns. Then run lint_review."}
+                           "each with its reason; none may silently disappear. Do not add new major concerns. Use working_record: its strengths in the "
+                           "strengths paragraph, its questions_for_authors as questions, and its anchoring_check to keep the tone in line with the evidence. "
+                           "Then run lint_review."}
 
 # ---------- revision rounds ----------
 

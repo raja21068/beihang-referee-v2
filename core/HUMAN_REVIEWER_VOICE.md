@@ -18,7 +18,9 @@ Write and think like an experienced, fair human referee, not like a checklist or
 - Be direct and kind. Criticise the argument, never the authors. Avoid sarcasm, hype, and stock phrases such as "the authors should be commended", "it is imperative", "this is a critical flaw" unless it truly is.
 - Separate clearly: **must fix** (claim not supported without it), **should fix** (improves the paper), **optional** (taste or extension). Do not dress an optional wish as a requirement.
 - Say what you are unsure about. "I could not verify this calculation" and "this looks wrong" are different sentences; use the right one.
-- Questions to authors are welcome when the issue is unclear rather than wrong.
+- Questions to authors are welcome when the issue is unclear rather than wrong. Margin notes you could not settle on a second read go in as questions, not as concerns.
+- Use the strengths you noted while reading; they are specific because you wrote them at the passage.
+- End the decision paragraph the way a person does: what the recommendation rests on, and what would change it.
 
 ## Hard limits that keep it honest
 

@@ -185,3 +185,121 @@ def consolidate_and_cap(claims: list[dict[str, Any]], admitted: list[dict[str, A
     for c in kept[cap:]:
         dropped.append({**c, "status": "over_budget", "admission_errors": [f"over the budget of {cap} major concerns for {n_central or 1} central claim(s); reported as a should-fix"]})
     return kept[:cap], dropped
+
+
+# ---------- the human part of deciding ----------
+
+CORE_FINDING = ("credible", "partly", "not_credible")
+ADVANCE = ("substantial", "incremental", "minimal")
+_ORDER = ["ACCEPT", "MINOR_REVISION", "MAJOR_REVISION", "REJECT_IN_CURRENT_FORM"]
+
+
+def check_overall_judgment(j: dict[str, Any] | None) -> list[str]:
+    """Validate the reviewer's overall judgment. Returns a list of problems (empty if fine)."""
+    if not isinstance(j, dict):
+        return ["overall_judgment must be an object"]
+    p = []
+    if str(j.get("core_finding") or "").lower() not in CORE_FINDING:
+        p.append(f"core_finding must be one of {', '.join(CORE_FINDING)}: do you believe the main result is real?")
+    if str(j.get("advance") or "").lower() not in ADVANCE:
+        p.append(f"advance must be one of {', '.join(ADVANCE)}: if it is true, how much does it change what the field knows or does?")
+    if not isinstance(j.get("fixable_in_one_round"), bool):
+        p.append("fixable_in_one_round must be true or false: could the authors fix the decisive problems in one revision with what they have or can reasonably get?")
+    if str(j.get("recommendation") or "").upper() not in _ORDER:
+        p.append(f"recommendation must be one of {', '.join(_ORDER)}: your own overall call")
+    if len(str(j.get("reason") or "").split()) < 10:
+        p.append("reason: at least one full sentence weighing the whole paper, not a list of concerns")
+    if len(str(j.get("what_would_change_my_mind") or "").split()) < 5:
+        p.append("what_would_change_my_mind: name the result or analysis that would move your call")
+    return p
+
+
+def reconcile_judgment(evidence: dict[str, Any], judgment: dict[str, Any] | None, open_questions: int = 0) -> dict[str, Any]:
+    """Weigh the reviewer's overall judgment against the rule-based decision, the way an experienced referee does.
+
+    The rules (editorial_recommendation) say what the VERIFIED concerns require. A person also weighs things rules
+    cannot count: whether the main result is believable overall, how much it matters, and whether the authors can
+    realistically fix it in one round. The judgment may move the decision by at most ONE level, only through the
+    transitions below, and every move is stated with its reason. A larger or disallowed disagreement is not hidden:
+    it becomes a note to the editor.
+
+    Allowed moves:
+      REJECT -> MAJOR   the decisive problems are fixable in one round and the core finding is at least partly credible
+      MAJOR  -> MINOR   MAJOR came only from several concerns adding up, none needs new data, all fixable in one round,
+                        and the core finding is credible
+      MINOR  -> ACCEPT  the core finding is credible and every driver is a wording fix
+      ACCEPT -> MINOR   always allowed with a reason (for example unresolved questions)
+      MINOR  -> MAJOR   the reviewer does not find the core finding credible, or judges the advance minimal
+                        (stated as significance, not soundness)
+      MAJOR  -> REJECT  not fixable in one round, and the core finding is not credible or the advance is minimal
+    """
+    ev = evidence["recommendation"]
+    out: dict[str, Any] = {"evidence_recommendation": ev}
+    if judgment is None:
+        out.update({"status": "not_given", "final_recommendation": ev,
+                    "instruction": ("No overall_judgment was given, so the decision is the rule result alone. A human referee also "
+                                    "asks: is the main result believable, how much does it matter, can the authors fix it in one round? "
+                                    "Pass overall_judgment to submit_concerns to include that.")})
+        return out
+    problems = check_overall_judgment(judgment)
+    if problems:
+        out.update({"status": "invalid", "final_recommendation": ev, "problems": problems})
+        return out
+    core = str(judgment["core_finding"]).lower()
+    adv = str(judgment["advance"]).lower()
+    fixable = bool(judgment["fixable_in_one_round"])
+    mine = str(judgment["recommendation"]).upper()
+    drivers = evidence.get("drivers") or []
+    any_new_data = any(d.get("fix") == "new_data" for d in drivers)
+    all_wording = all(d.get("fix") == "wording" for d in drivers)
+    escalated_only = str(evidence.get("basis", "")).startswith("Three or more consequential concerns together")
+    i_ev, i_me = _ORDER.index(ev), _ORDER.index(mine)
+    out.update({"status": "given", "reviewer_recommendation": mine, "core_finding": core, "advance": adv,
+                "fixable_in_one_round": fixable, "reason": judgment["reason"],
+                "what_would_change_my_mind": judgment["what_would_change_my_mind"]})
+
+    final, why, editor_note = ev, "", None
+    if i_me == i_ev:
+        why = "Your overall judgment and the verified evidence agree."
+    else:
+        step = _ORDER[i_ev + (1 if i_me > i_ev else -1)]
+        allowed, blocked_because = False, ""
+        if (ev, step) == ("REJECT_IN_CURRENT_FORM", "MAJOR_REVISION"):
+            allowed = fixable and core != "not_credible"
+            blocked_because = "a reject can be softened only if the problems are fixable in one round and the core finding is at least partly credible"
+        elif (ev, step) == ("MAJOR_REVISION", "MINOR_REVISION"):
+            allowed = escalated_only and not any_new_data and fixable and core == "credible"
+            blocked_because = ("a major revision driven by a central-claim concern that needs reanalysis or new data stays major; "
+                               "only a major that came from several concerns adding up can be softened")
+        elif (ev, step) == ("MINOR_REVISION", "ACCEPT"):
+            allowed = core == "credible" and all_wording
+            blocked_because = "accept needs a credible core finding and only wording-level fixes"
+        elif (ev, step) == ("ACCEPT", "MINOR_REVISION"):
+            allowed = True
+        elif (ev, step) == ("MINOR_REVISION", "MAJOR_REVISION"):
+            allowed = core != "credible" or adv == "minimal"
+            blocked_because = "a stricter call than the verified concerns needs either doubt about the core finding or a minimal advance"
+        elif (ev, step) == ("MAJOR_REVISION", "REJECT_IN_CURRENT_FORM"):
+            allowed = (not fixable) and (core == "not_credible" or adv == "minimal")
+            blocked_because = "reject needs problems that cannot be fixed in one round and either a non-credible core finding or a minimal advance"
+        if allowed:
+            final = step
+            basis = "significance (minimal advance), not soundness" if (i_me > i_ev and adv == "minimal" and core == "credible") else "your overall judgment"
+            why = f"Moved one level from {ev} to {final} on {basis}: {judgment['reason']}"
+            if abs(i_me - i_ev) > 1:
+                editor_note = (f"You lean {mine}, two or more levels from the verified evidence ({ev}). The decision moved only one level. "
+                               "Re-examine whether a decisive concern is missing from the submitted list, or whether your impression outruns the evidence.")
+        else:
+            why = f"Kept {ev}: {blocked_because}."
+            editor_note = (f"You lean {mine}; the verified evidence supports {ev}. Say this to the editor in one or two sentences "
+                           "(confidential comments), with your reason, rather than changing the recommendation.")
+    level = evidence.get("verification_level")
+    if level == "self_only" or editor_note or open_questions >= 3:
+        confidence = "low" if (level == "self_only" and (editor_note or open_questions >= 3)) else "moderate"
+    else:
+        confidence = "high"
+    out.update({"final_recommendation": final, "moved": final != ev, "why": why, "note_to_editor": editor_note,
+                "confidence_in_recommendation": confidence,
+                "say_in_report": ("State the recommendation, the one or two things it rests on, and what would change it: "
+                                  + judgment["what_would_change_my_mind"])})
+    return out

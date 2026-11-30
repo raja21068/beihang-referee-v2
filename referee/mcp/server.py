@@ -100,10 +100,37 @@ def build_server():
         return D.inspect_code(open(path, encoding="utf-8", errors="replace").read(), path)
 
     @mcp.tool()
+    def record_first_read(manuscript_id: str, gist: str, expectation: str, first_impression: str, impression_reason: str,
+                          surprise: str = "", check_first: list[str] | None = None) -> dict:
+        """Step 1, the skim. gist: two plain sentences on what the paper claims. expectation: what this design should find, written before reading the Results closely. surprise: what result would surprise you. first_impression: ACCEPT|MINOR_REVISION|MAJOR_REVISION|REJECT_IN_CURRENT_FORM, recorded as a hypothesis to test, not a verdict. check_first: the few places where this kind of study usually fails."""
+        from .. import reading as R
+        return R.record_first_read(D.Session.load(manuscript_id), gist, expectation, surprise, first_impression, impression_reason, check_first)
+
+    @mcp.tool()
+    def add_margin_note(manuscript_id: str, quote: str, note: str, kind: str = "doubt", claim_id: str | None = None,
+                        trust_shift: str | None = None) -> dict:
+        """Close read: note what made you pause, on the EXACT text. kind: doubt | question | check | lost | strength. trust_shift: up | down when the passage changes how much you believe claim_id."""
+        from .. import reading as R
+        return R.add_margin_note(D.Session.load(manuscript_id), quote, note, kind, claim_id, trust_shift)
+
+    @mcp.tool()
+    def resolve_note(manuscript_id: str, note_id: str, resolution: str, explanation: str, answer_quote: str | None = None) -> dict:
+        """Second read: settle a margin note. resolution: confirmed | my_misreading (needs answer_quote, the exact text that answers it) | question_for_authors | not_material."""
+        from .. import reading as R
+        return R.resolve_note(D.Session.load(manuscript_id), note_id, resolution, explanation, answer_quote)
+
+    @mcp.tool()
+    def reading_status(manuscript_id: str) -> dict:
+        """Your working record so far: first impression, open notes, confirmed doubts, questions for the authors, strengths, and trust shifts per claim."""
+        from .. import reading as R
+        return R.status(manuscript_id)
+
+    @mcp.tool()
     def submit_concerns(manuscript_id: str, claims: list[dict[str, Any]], concerns: list[dict[str, Any]],
-                        require_verification: bool = False, independent_verdicts: dict[str, dict[str, Any]] | None = None) -> dict:
-        """The admission gate and decision. claims: [{claim_id, text, centrality: central|supporting}]. concerns: [{title, claim_ids, anchors:[exact quotes, or {quote, shows}], failure_mechanism, scientific_consequence, consequence_level: invalidates|changes_interpretation|weakens|minor, fix_type: wording|reanalysis|new_data, minimum_resolution, closure_criterion, confidence 0-1, steelman, survives_steelman: true, steelman_survival}]. Checks: quotes exist AND relate to the concern; confidence valid; the concern survives its steelman; near-duplicates merge; budget by central claim. STRONGEST MODE: call with require_verification=true to get verification packets, give them to a second AI context, then call again with independent_verdicts {packet_id: verdict}. Without it the result is marked verification_level self_only (provisional). The ledger is frozen and cannot be overwritten."""
-        return D.submit_concerns(D.Session.load(manuscript_id), claims, concerns, 1, independent_verdicts, require_verification)
+                        require_verification: bool = False, independent_verdicts: dict[str, dict[str, Any]] | None = None,
+                        overall_judgment: dict[str, Any] | None = None) -> dict:
+        """The admission gate and decision. claims: [{claim_id, text, centrality: central|supporting}]. concerns: [{title, claim_ids, anchors:[exact quotes, or {quote, shows}], failure_mechanism, scientific_consequence, consequence_level: invalidates|changes_interpretation|weakens|minor, fix_type: wording|reanalysis|new_data, minimum_resolution, closure_criterion, confidence 0-1, steelman, survives_steelman: true, steelman_survival}]. Checks: quotes exist AND relate to the concern; confidence valid; the concern survives its steelman; near-duplicates merge; budget by central claim. STRONGEST MODE: call with require_verification=true to get verification packets, give them to a second AI context, then call again with independent_verdicts {packet_id: verdict}. Without it the result is marked verification_level self_only (provisional). The ledger is frozen and cannot be overwritten. overall_judgment (recommended): {core_finding: credible|partly|not_credible, advance: substantial|incremental|minimal, fixable_in_one_round: bool, recommendation: your own call, reason: a sentence weighing the whole paper, what_would_change_my_mind}. It may move the rule-based decision by one level through stated, allowed moves; a larger disagreement becomes a note to the editor. The result also returns working_record (questions, strengths, anchoring check) from your margin notes."""
+        return D.submit_concerns(D.Session.load(manuscript_id), claims, concerns, 1, independent_verdicts, require_verification, overall_judgment)
 
     @mcp.tool()
     def lint_review(review_text: str, gate_result: dict[str, Any], max_words: int = 3500) -> dict:

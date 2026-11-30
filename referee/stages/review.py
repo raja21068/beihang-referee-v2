@@ -695,6 +695,7 @@ class CoreReviewStage(Stage):
         # DISCOVER phase only: defect hunting and coverage. Voice, stopping and decision rules belong to later phases
         # and must not compete with scientific discovery (see core/PHASES.md).
         system = (ctx.prompts.core("CORE_REVIEWER_PROMPT.md") + "\n" + ctx.prompts.core("PHASES.md") + "\n"
+                  + ctx.prompts.core("HUMAN_REASONING.md") + "\n"
                   + ctx.prompts.core("DEFECT_HUNT.md") + "\n" + ctx.prompts.core("COVERAGE_CHECKLIST.md"))
         specialist_names = ", ".join(sorted(CORE_SKILL_FAMILIES))
         user = (

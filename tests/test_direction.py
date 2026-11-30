@@ -54,8 +54,8 @@ def home(tmp_path, monkeypatch):
 
 def test_default_playbook_releases_only_discovery_rules():
     p = d.playbook()
-    assert len(p["workflow"]) == 8
-    assert set(p["rules"]) == {"phases", "evidence", "defect_hunt", "coverage"}  # no voice, decision, stopping: they cannot compete with discovery
+    assert len(p["workflow"]) == 10
+    assert set(p["rules"]) == {"phases", "reasoning", "evidence", "defect_hunt", "coverage"}  # no voice, decision, stopping: they cannot compete with discovery
     assert "voice" in d.playbook("write")["rules"] and "decision" in d.playbook("adjudicate")["rules"]
     assert "Two separate verdicts" in d.playbook("write")["rules"]["report_style"]
     assert "alignment" in d.playbook("defect_hunt")["rule"].lower()
