@@ -26,11 +26,12 @@ def judgment(**kw):
 
 def test_first_read_rejects_a_thin_skim_and_records_a_real_one():
     s = d.Session(V1)
-    bad = R.record_first_read(s, "It is about X.", "", "", "maybe", "")
+    bad = R.record_first_read(s, "It is about X.", "", "maybe", "")
     assert bad["status"] == "rejected" and len(bad["problems"]) == 4
     ok = R.record_first_read(s, "The paper claims intervention X causes a 20% improvement in Y. It compares one cohort before and after treatment.",
-                             "A pre-post design should show some rise even without an effect.", "A clean causal effect from one group.",
-                             "MAJOR_REVISION", "There is no comparison group for a causal claim.", ["control group", "n per analysis"])
+                             "A pre-post design should show some rise even without an effect.",
+                             "MAJOR_REVISION", "There is no comparison group for a causal claim.", "A clean causal effect from one group.",
+                             ["control group", "n per analysis"])
     assert ok["status"] == "recorded" and "hypothesis" in ok["next"]
 
 
@@ -56,7 +57,7 @@ def test_misreading_needs_the_text_that_answers_it():
 def test_gate_surfaces_open_notes_questions_strengths_and_anchoring():
     s = d.Session(V1)
     R.record_first_read(s, "The paper claims intervention X causes a 20% improvement in Y. It compares one cohort before and after treatment.",
-                        "Some rise even without an effect.", "", "REJECT_IN_CURRENT_FORM", "A causal claim from a single uncontrolled group.")
+                        "Some rise even without an effect.", "REJECT_IN_CURRENT_FORM", "A causal claim from a single uncontrolled group.")
     R.add_margin_note(s, "There was no randomized control group.", "No counterfactual for a causal claim", "doubt")
     q = R.add_margin_note(s, "Outcome Y was measured after treatment", "How long after treatment?", "question")["note_id"]
     R.resolve_note(s, q, "question_for_authors", "The Methods never give the timing.")

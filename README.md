@@ -48,7 +48,21 @@ Earlier versions *wrote* like a human but still thought down a checklist, read i
 - **Work.** `referee/reading.py` plus MCP tools `record_first_read`, `add_margin_note`, `resolve_note` and `reading_status`. The playbook is now ten steps: a skim with a recorded first impression, a close read that leaves margin notes on exact text (doubt, question, check, lost, strength; with trust up/down per claim), and a second read that settles every note as `my_misreading` (only with the quote that answers it), `not_material`, `question_for_authors` or `confirmed`. `submit_concerns` returns a `working_record`: notes left open, questions for the authors, strengths, and an anchoring check comparing the first impression with the final decision.
 - **Decide.** `decision.reconcile_judgment`: `submit_concerns` accepts an `overall_judgment` (is the core finding credible, how big is the advance, is it fixable in one round, your own call, reason, what would change your mind). The rules still decide what the verified concerns require. The judgment can move that by **one level**, and only through stated moves: soften a fixable reject; soften a major that came only from several concerns adding up; accept a minor that needs only wording fixes; harden for a non-credible core or a minimal advance (labelled significance, not soundness); reject an unfixable major. Any other disagreement becomes a `note_to_editor`, not a silent override. The result also gives a confidence in the recommendation. The ledger keeps both the evidence decision and the judgment.
 
-Tests: `tests/test_human_reviewer.py` (15 tests); full suite 196 pass. **Not yet measured.** No blind test has been run with these changes, so there is no evidence yet that they find more real defects or match human referees better. Rerun the Paper2Agent and eLife blind tests before claiming that. The Python `review` pipeline gets the reasoning prompt but not the margin-note loop or the overall judgment; those are only in the MCP/director route.
+**Blind A/B test (four papers, two of them posted after the model's training cutoff).** Details, harness, scores and every review are in `evals/blind_ab_2026-11/`.
+- **Recall.** On the two fresh papers the refined version found the same share of real-referee concerns as v3 (52.3% and 50.0%, counting a partial match as half). The human-like changes do **not** raise recall. The first version was slightly behind (50.0% vs 51.4% over all 73 concerns), and the round-2 refinements closed that gap.
+- **Extra problems.** The refined version raised more verified problems the referees missed (6 vs 4 on each fresh paper).
+- **Accuracy.** No review by either version made a claim that the blind scorer found wrong against the manuscript.
+- **Limits.** One run per paper per version, scored by an AI judge: differences of about one concern are noise.
+
+**Fixed from the test:**
+- a dry run of the gate (`check_concerns`);
+- quote relevance judged on the quote, not the reviewer's gloss;
+- fuller provenance logging;
+- a UTF-8 command-line runner (`python -m referee.director_cli TOOL --id ID --args FILE.json`);
+- the online reference check is opt-in (`online=True`);
+- a benchmark leak removed from the report-style examples.
+
+Tests: `tests/test_human_reviewer.py` and `tests/test_refinements.py`; full suite 206 pass. The Python `review` pipeline gets the reasoning prompt, but not the margin-note loop or the overall judgment; those are only in the MCP/director route.
 
 ### Controlled prompt test (planted defects)
 Because the validation suspected the v2 discovery prompt, I ran nine blind reviews per paper (three prompts, three runs each) on two synthetic papers with planted defects, including a participant-lag misalignment in the code. Every prompt found every planted defect on both papers, so the test saturates and **does not reproduce a v2 regression**; the only difference was that the v3 prompt also asked for a missing null/baseline (3 of 3 runs vs 0 of 6). v2's prompt listed fewer concerns; v3's reports were about 30% longer. Weak evidence (synthetic, short, one strong model); details and what it cannot show: `docs/evaluation/PROMPT_AB_TEST.md`; fixtures and answer keys: `evals/planted_defects/`. `inspect_code` now also points at index offsets in loops, off-by-one event windows and ungrouped cross-validation, and finds all four code defects without a model.

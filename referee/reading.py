@@ -43,8 +43,8 @@ def _now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
-def record_first_read(session, gist: str, expectation: str, surprise: str, first_impression: str,
-                      impression_reason: str, check_first: list[str] | None = None) -> dict[str, Any]:
+def record_first_read(session, gist: str, expectation: str, first_impression: str, impression_reason: str,
+                      surprise: str = "", check_first: list[str] | None = None) -> dict[str, Any]:
     """The skim: abstract, figures and captions, conclusion. Records a first impression as a hypothesis to test."""
     from .direction import log_event
     problems = []
@@ -60,6 +60,8 @@ def record_first_read(session, gist: str, expectation: str, surprise: str, first
     if problems:
         return {"status": "rejected", "problems": problems}
     state = load(session.id)
+    if state.get("first_read"):  # never overwrite silently: keep the earlier impression on record
+        state.setdefault("earlier_first_reads", []).append(state["first_read"])
     state["first_read"] = {"gist": gist.strip(), "expectation": expectation.strip(), "surprise": (surprise or "").strip(),
                            "first_impression": imp, "impression_reason": impression_reason.strip(),
                            "check_first": [str(x) for x in (check_first or [])][:8], "t": _now()}
@@ -81,7 +83,7 @@ def add_margin_note(session, quote: str, note: str, kind: str = "doubt", claim_i
         return {"status": "rejected", "problems": ["trust_shift must be 'up', 'down' or empty"]}
     if len((note or "").split()) < 3:
         return {"status": "rejected", "problems": ["note: write what you noticed, as you would in the margin"]}
-    v = verify_quote(session, quote or "")
+    v = verify_quote(session, quote or "", _log=False)
     if v["status"] != "verified":
         return {"status": "rejected", "problems": ["quote not found in the manuscript; copy the exact text you are reacting to"], "quote_check": v}
     state = load(session.id)
@@ -111,7 +113,7 @@ def resolve_note(session, note_id: str, resolution: str, explanation: str, answe
     if resolution == "my_misreading":
         if not answer_quote:
             return {"status": "rejected", "problems": ["a misreading is dismissed only with the exact text that answers it (answer_quote)"]}
-        v = verify_quote(session, answer_quote)
+        v = verify_quote(session, answer_quote, _log=False)
         if v["status"] != "verified":
             return {"status": "rejected", "problems": ["answer_quote not found in the manuscript"], "quote_check": v}
     n.update({"status": "resolved", "resolution": resolution, "explanation": explanation.strip(),

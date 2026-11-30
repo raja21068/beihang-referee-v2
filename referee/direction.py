@@ -80,7 +80,7 @@ WORKFLOW = [
     {"step": 7, "phase": "adjudicate", "name": "Step back: overall judgment", "ai_does": "Put the list down and weigh the whole paper, as a person would: is the main result believable (core_finding)? If true, how much does it matter (advance)? Can the authors fix the decisive problems in one round (fixable_in_one_round)? What is your own call (recommendation), why (reason), and what would change your mind?",
      "referee_tool": None},
     {"step": 8, "phase": "adjudicate", "name": "Admission gate and decision", "ai_does": "Send claims, concerns and overall_judgment. The rules decide what the verified concerns require; your judgment may move that by one level through stated, allowed moves, and a bigger disagreement becomes a note to the editor. For the strongest standard, ask a SECOND AI context (no sight of your reasoning) to judge the verification packets and send its verdicts back. Accept the gate's result.",
-     "referee_tool": "submit_concerns (+ overall_judgment, verification_packets / independent_verdicts)"},
+     "referee_tool": "check_concerns (dry run, records nothing), then submit_concerns (+ overall_judgment, verification_packets / independent_verdicts)"},
     {"step": 9, "phase": "write", "name": "Write the review", "ai_does": "Only now think about style. Write the review in the human voice, with the gate's recommendation, P0 concerns first, related concerns consolidated, no repetition. Use the strengths you noted, put unresolved notes in as questions to the authors, and say what would change your recommendation. If the gate returned a note_to_editor, put it in the confidential comments. Then run lint_review and fix what it flags.",
      "referee_tool": "lint_review"},
     {"step": 10, "phase": "revise", "name": "Revision rounds", "ai_does": "Judge only the frozen ledger. Closing a concern needs a quote from the CHANGED text that addresses the closure criterion. New concerns only if the revision introduced them, a clear factual error was missed, or the field changed (with a cited source).",
@@ -206,7 +206,14 @@ def start_review(path: str | None = None, text: str | None = None) -> dict[str, 
 
 # ---------- verification tools ----------
 
-def verify_quote(session: Session, quote: str) -> dict[str, Any]:
+def verify_quote(session: Session, quote: str, _log: bool = True) -> dict[str, Any]:
+    res = _verify_quote(session, quote)
+    if _log:
+        log_event(session.id, "verify_quote", status=res["status"], quote=quote[:60])
+    return res
+
+
+def _verify_quote(session: Session, quote: str) -> dict[str, Any]:
     q = _norm(quote)
     if len(q) < 12:
         return {"status": "too_short", "note": "Quote must be at least 12 characters of exact manuscript text."}
@@ -228,6 +235,7 @@ def verify_quote(session: Session, quote: str) -> dict[str, Any]:
 
 
 def find_passages(session: Session, query: str, k: int = 5) -> dict[str, Any]:
+    log_event(session.id, "find_passages", query=query[:80], k=k)
     return {"passages": [{"passage_id": p.passage_id, "score": round(sc, 2), "text": p.text} for p, sc in session.index.search(query, k=k)]}
 
 
@@ -244,8 +252,17 @@ def check_writing_tool(session: Session) -> dict[str, Any]:
     return res
 
 
-def check_references(session: Session) -> dict[str, Any]:
+def check_references(session: Session, online: bool = False) -> dict[str, Any]:
+    """Online literature check (Crossref, Europe PMC). It sends DOIs and title words to those services, so it runs only
+    with online=True; a confidential manuscript or a blind review should leave it off."""
+    if not online:
+        log_event(session.id, "check_references", online=False)
+        return {"status": "skipped_offline",
+                "note": ("Not run: this check sends cited DOIs and title words to Crossref and Europe PMC over the internet. "
+                         "Call again with online=True only if the manuscript may be shared with those services. "
+                         "Offline reference checks (numbering, duplicate DOIs, future years) already run inside check_numbers.")}
     from .verification.literature_check import run_literature_check
+    log_event(session.id, "check_references", online=True)
     return run_literature_check(session.text)
 
 
@@ -418,22 +435,59 @@ def _gate_one(session: Session, c: dict[str, Any], claims_by_id: dict[str, dict[
     anchors: list[dict[str, Any]] = []
     concern_stems = _specific_stems(" ".join(str(c.get(k) or "") for k in ("title", "failure_mechanism", "scientific_consequence", "minimum_resolution"))
                            + " " + " ".join(str(claims_by_id.get(x, {}).get("text") or "") for x in (c.get("claim_ids") or [])))
+    concern_query = " ".join(str(c.get(k) or "") for k in ("title", "failure_mechanism", "scientific_consequence"))
     for quote, shows in _anchor_texts(c):
-        v = verify_quote(session, quote)
+        v = verify_quote(session, quote, _log=False)
         row = {"quote": quote, "shows": shows, **v}
         if v["status"] != "verified":
             reasons.append(f"anchor not verified in the manuscript: \"{quote[:60]}\"")
         else:
-            q_stems = _specific_stems(quote + " " + shows)
+            # Relevance is judged on the QUOTE's own words, never on the reviewer's "shows" gloss (which could simply
+            # echo the concern). Second chance: the passage holding the quote is among those the concern itself retrieves,
+            # so an on-point quote phrased in the paper's vocabulary is not rejected for lacking the reviewer's words.
+            q_stems = _specific_stems(quote)
             shared = q_stems & concern_stems
             row["relevance_shared_terms"] = sorted(shared)[:6]
-            if len(shared) < (1 if len(q_stems) <= 4 else 2):
-                row["relevant"] = False
-                reasons.append(f"anchor exists but shares no terms with the concern, so it does not appear to support it: \"{quote[:60]}\"")
+            q_nums = set(re.findall(r"\d+(?:\.\d+)?", quote))
+            if len(shared) >= (1 if len(q_stems) <= 4 else 2):
+                row["relevant"], row["relevance_basis"] = True, "shared_terms"
+            elif q_nums and len(q_stems) <= 4 and (q_nums & set(re.findall(r"\d+(?:\.\d+)?", concern_query + " " + str(c.get("minimum_resolution") or "")))):
+                row["relevant"], row["relevance_basis"] = True, "shared_numbers"
+            elif _quote_retrieved_by(session, quote, concern_query):
+                row["relevant"], row["relevance_basis"] = True, "retrieval"
             else:
-                row["relevant"] = True
+                row["relevant"] = False
+                reasons.append(f"anchor exists but neither shares terms with the concern nor sits in a passage the concern retrieves, "
+                               f"so it does not appear to support it: \"{quote[:60]}\". Quote the sentence that shows the problem, or "
+                               "describe the problem in the paper's own terms.")
         anchors.append(row)
     return (not reasons), reasons, anchors
+
+
+def _quote_retrieved_by(session: Session, quote: str, query: str, k: int = 3) -> bool:
+    """True if the quote lies in one of the top-k passages retrieved for the concern's own wording. Only used when
+    the manuscript has enough passages (>= 12) for a top-k hit to be selective; in a short text everything is top-k."""
+    q = _norm(quote)
+    if not q or not query.strip() or len(session.index.passages) < 4 * k:
+        return False
+    probe = q[: min(len(q), 60)]
+    return any(probe in _norm(p.text) for p, _ in session.index.search(query, k=k))
+
+
+def check_concerns(session: Session, claims: list[dict[str, Any]], concerns: list[dict[str, Any]]) -> dict[str, Any]:
+    """Dry run of the admission gate: per-concern pass/fail with reasons and anchor checks. Writes NO ledger,
+    so concerns can be fixed before the single, frozen submit_concerns call."""
+    claims_by_id = {str(c.get("claim_id")): c for c in claims if isinstance(c, dict)}
+    rows = []
+    for i, c in enumerate(concerns, 1):
+        ok, reasons, anchors = _gate_one(session, c, claims_by_id)
+        minor = ok and str(c.get("consequence_level") or "").lower() == "minor"
+        rows.append({"index": i, "title": c.get("title"), "passes": ok,
+                     "would_be": "admitted (subject to budget and merging)" if ok and not minor else ("minor comment" if minor else "downgraded"),
+                     "reasons": reasons, "anchors": [{k: a.get(k) for k in ("quote", "status", "relevant", "relevance_basis")} for a in anchors]})
+    log_event(session.id, "check_concerns", n=len(rows), passing=sum(r["passes"] for r in rows))
+    return {"dry_run": True, "concerns": rows,
+            "note": "Nothing was recorded. Budget, near-duplicate merging and the decision are applied only by submit_concerns."}
 
 
 def _concern_view(c: dict[str, Any], session: Session) -> dict[str, Any]:
@@ -645,14 +699,14 @@ def revision_round(new_session: Session, prior_id: str, statuses: dict[str, dict
         problems: list[str] = []
         if status == "VERIFIED_CLOSED":
             quote = str(st.get("evidence_quote") or "")
-            v = verify_quote(new_session, quote)
+            v = verify_quote(new_session, quote, _log=False)
             if v["status"] != "verified":
                 status = "OPEN"; problems.append("cannot close: the evidence quote from the revised manuscript was not found")
             else:
                 target = _specific_stems(c["closure_criterion"] + " " + c["title"] + " " + c["minimum_resolution"])
                 if len(_specific_stems(quote) & target) < (1 if len(_specific_stems(quote)) <= 4 else 2):
                     status = "OPEN"; problems.append("cannot close: the quote shares no terms with the concern's closure criterion, so it does not appear to address it")
-                elif verify_quote(prior, quote)["status"] == "verified" and not str(st.get("unchanged_text_justification") or "").strip():
+                elif verify_quote(prior, quote, _log=False)["status"] == "verified" and not str(st.get("unchanged_text_justification") or "").strip():
                     status = "OPEN"; problems.append("cannot close: that text already existed in the first version. Closing needs changed text, or an unchanged_text_justification explaining why existing text already met the closure criterion")
         if status == "PARTIAL" and not str(st.get("note") or "").strip():
             problems.append("PARTIAL needs a note stating exactly what part of the closure test is still unmet")
@@ -671,10 +725,10 @@ def revision_round(new_session: Session, prior_id: str, statuses: dict[str, dict
             why.append("a field_development concern must cite its external_source (DOI or URL) so the change in the field can be checked")
         if not why:
             quotes = [q for q, _ in _anchor_texts(n)]
-            hits = [verify_quote(new_session, q) for q in quotes]
+            hits = [verify_quote(new_session, q, _log=False) for q in quotes]
             if not hits or any(h["status"] != "verified" for h in hits):
                 why.append("anchor not found in the revised manuscript")
-            elif origin == "introduced_by_revision" and any(verify_quote(prior, q)["status"] == "verified" for q in quotes):
+            elif origin == "introduced_by_revision" and any(verify_quote(prior, q, _log=False)["status"] == "verified" for q in quotes):
                 why.append("this text already existed in the first version, so the revision did not introduce it")
             ok, reasons, _ = _gate_one(new_session, n, claims_by_id)
             why += reasons
@@ -746,10 +800,18 @@ def lint_review(review_text: str, gate_result: dict[str, Any], max_words: int = 
         findings.append({"check": "repetition", "severity": "fix", "note": f"{dup} pairs of near-identical sentences. Say each thing once."})
     # fragmentation: one concern spread over many headed sections
     sections = re.split(r"(?m)^#+\s", review_text)
+    sec_stems = [_stems(sec) for sec in sections]
+    # words that run through most of the review (the paper's own topic words) say nothing about fragmentation
+    common = {w for w in set().union(*sec_stems) if sum(w in s for s in sec_stems) >= max(2, len(sec_stems) / 2)} if sec_stems else set()
     for a in gate_result.get("admitted") or []:
-        ts = _stems(str(a.get("title") or ""))
-        spread = sum(1 for sec in sections if ts and len(ts & _stems(sec)) / len(ts) >= 0.6)
+        ts = _stems(str(a.get("title") or "")) - common
+        if len(ts) < 2:
+            continue
+        spread = sum(1 for s in sec_stems if len(ts & s) / len(ts) >= 0.6)
         if spread >= 3:
             findings.append({"check": "fragmentation", "severity": "note", "note": f"Concern {a.get('concern_id')} is discussed in {spread} sections. Consolidate it in one place."})
+    sid = gate_result.get("ledger_saved_for")
+    if sid:
+        log_event(str(sid), "lint_review", words=words, fixes=sum(f["severity"] == "fix" for f in findings))
     return {"ok": not any(f["severity"] == "fix" for f in findings), "words": words, "max_words": max_words, "findings": findings,
             "note": "Deterministic checks of structure, not of scientific quality."}

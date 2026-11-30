@@ -4,9 +4,9 @@ Patterns below come from a published Nature peer-review file (five referees, thr
 
 ## Round 1 report: structure
 
-1. **Summary.** A neutral, accurate restatement of what the paper does, with the headline numbers the authors report (for example "15/15 queries correct, 22 tools generated in about 3 hours"). Finish with an honest one-paragraph overall view: what is impressive, and the three or four things that would most strengthen it. A reader who skips everything else must still get the verdict.
+1. **Summary.** A neutral, accurate restatement of what the paper does, with the headline numbers the authors report (for example "accuracy of 0.91 on 40 held-out cases, against 0.84 for the baseline"). Finish with an honest one-paragraph overall view: what is impressive, and the three or four things that would most strengthen it. A reader who skips everything else must still get the verdict.
 2. **Strengths.** Specific, quantified, tied to the manuscript. Never generic.
-3. **Weaknesses and requests.** Each item has the same shape: *what the manuscript says or does (with numbers)* + *why that limits the conclusion* + *a concrete request* ("expand to at least 100 queries and report confidence intervals", "report how many tools were attempted versus retained"). Requests are specific enough that the authors know when they are done.
+3. **Weaknesses and requests.** Each item has the same shape: *what the manuscript says or does (with numbers)* + *why that limits the conclusion* + *a concrete request* ("expand the test set and report confidence intervals", "report how many cases were excluded and why"). Requests are specific enough that the authors know when they are done.
 4. **Sections some journals expect:** originality and significance (name the closest prior systems, for example by name and link, and ask how this differs); data and methodology; statistics and uncertainty; robustness of conclusions; references and credit; clarity of abstract and conclusions.
 5. **Suggested improvements** as a numbered list the authors can answer one by one.
 6. **Minor comments:** figure legibility, unclear definitions, hardware specifications, what counts as a passing test.

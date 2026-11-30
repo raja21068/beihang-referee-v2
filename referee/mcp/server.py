@@ -57,9 +57,9 @@ def build_server():
         return D.check_numbers(D.Session.load(manuscript_id))
 
     @mcp.tool()
-    def check_references(manuscript_id: str) -> dict:
-        """Verify cited DOIs against Crossref (existence, retraction notices, title match) and list possible uncited prior art from Europe PMC. Needs internet, no key."""
-        return D.check_references(D.Session.load(manuscript_id))
+    def check_references(manuscript_id: str, online: bool = False) -> dict:
+        """Verify cited DOIs against Crossref (existence, retraction notices, title match) and list possible uncited prior art from Europe PMC. Sends DOIs and title words over the internet, so it runs only with online=true; leave it off for confidential or blind reviews."""
+        return D.check_references(D.Session.load(manuscript_id), online)
 
     @mcp.tool()
     def check_writing(manuscript_id: str) -> dict:
@@ -104,7 +104,7 @@ def build_server():
                           surprise: str = "", check_first: list[str] | None = None) -> dict:
         """Step 1, the skim. gist: two plain sentences on what the paper claims. expectation: what this design should find, written before reading the Results closely. surprise: what result would surprise you. first_impression: ACCEPT|MINOR_REVISION|MAJOR_REVISION|REJECT_IN_CURRENT_FORM, recorded as a hypothesis to test, not a verdict. check_first: the few places where this kind of study usually fails."""
         from .. import reading as R
-        return R.record_first_read(D.Session.load(manuscript_id), gist, expectation, surprise, first_impression, impression_reason, check_first)
+        return R.record_first_read(D.Session.load(manuscript_id), gist, expectation, first_impression, impression_reason, surprise, check_first)
 
     @mcp.tool()
     def add_margin_note(manuscript_id: str, quote: str, note: str, kind: str = "doubt", claim_id: str | None = None,
@@ -124,6 +124,11 @@ def build_server():
         """Your working record so far: first impression, open notes, confirmed doubts, questions for the authors, strengths, and trust shifts per claim."""
         from .. import reading as R
         return R.status(manuscript_id)
+
+    @mcp.tool()
+    def check_concerns(manuscript_id: str, claims: list[dict[str, Any]], concerns: list[dict[str, Any]]) -> dict:
+        """DRY RUN of the admission gate (same arguments as submit_concerns). Returns, per concern, whether it would pass and why not, with each anchor's verification and relevance. Records nothing, so fix concerns here before the single, frozen submit_concerns call."""
+        return D.check_concerns(D.Session.load(manuscript_id), claims, concerns)
 
     @mcp.tool()
     def submit_concerns(manuscript_id: str, claims: list[dict[str, Any]], concerns: list[dict[str, Any]],
